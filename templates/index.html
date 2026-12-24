@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Internet Meeter</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/luxon@3.4.4/build/global/luxon.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-luxon@1.3.1"></script>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <div class="container">
+      <header class="top">
+        <div>
+          <h1 id="appTitle">Internet Meeter</h1>
+          <p id="appSubtitle">Qualidade de internet em tempo real</p>
+        </div>
+        <div class="top-actions">
+          <button id="toggleSettingsBtn" class="btn-secondary" type="button">Configurações</button>
+          <div id="statusBadge" class="badge unknown">INDEFINIDO</div>
+          <div class="lang-switch" aria-label="Language switch">
+            <button id="langPtBtn" class="btn-flag" type="button" title="Português">🇧🇷</button>
+            <button id="langEnBtn" class="btn-flag" type="button" title="English">🇬🇧</button>
+          </div>
+        </div>
+      </header>
+
+      <section class="cards" id="kpiCards">
+        <div class="card"><span id="kpiLblAvg">Latência média</span><strong id="kpiAvg">--</strong></div>
+        <div class="card"><span id="kpiLblP95">P95</span><strong id="kpiP95">--</strong></div>
+        <div class="card"><span id="kpiLblLoss">Perda</span><strong id="kpiLoss">--</strong></div>
+        <div class="card"><span id="kpiLblSamples">Amostras</span><strong id="kpiSamples">--</strong></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2 id="ttlLatencyByDest">Latência por destino</h2>
+          <select id="rangeSelect">
+            <option id="range30" value="30">30 min</option>
+            <option id="range60" value="60" selected>1 h</option>
+            <option id="range180" value="180">3 h</option>
+            <option id="range720" value="720">12 h</option>
+            <option id="range1440" value="1440">24 h</option>
+          </select>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="latencyChart"></canvas>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2 id="ttlSummaryByDest">Resumo por destino</h2></div>
+        <table>
+          <thead>
+            <tr>
+              <th><span id="thDest">Destino</span> <span id="helpDest" class="help-dot" title="Nome e host/IP monitorado.">!</span></th>
+              <th><span id="thAvg">Média</span> <span id="helpAvg" class="help-dot" title="Média da latência (ms) no período selecionado. Menor = melhor.">!</span></th>
+              <th><span id="thP95">P95</span> <span id="helpP95" class="help-dot" title="95% das medições ficaram abaixo deste valor (ms). Mostra picos de latência.">!</span></th>
+              <th><span id="thLoss">Perda</span> <span id="helpLoss" class="help-dot" title="Percentual de pacotes perdidos no período. Ideal próximo de 0%.">!</span></th>
+              <th><span id="thJitter">Jitter</span> <span id="helpJitter" class="help-dot" title="Variação da latência entre amostras (ms). Menor = conexão mais estável.">!</span></th>
+            </tr>
+          </thead>
+          <tbody id="destSummaryTable"></tbody>
+        </table>
+      </section>
+
+      <section id="settingsSection" class="modal-overlay hidden">
+        <div class="panel settings-modal">
+          <div class="panel-head">
+            <h2 id="ttlSettings">Configurações</h2>
+            <div class="modal-actions-top">
+              <button id="saveAllBtn" type="button">Salvar</button>
+              <button id="closeSettingsBtn" class="btn-secondary" type="button">Fechar</button>
+            </div>
+          </div>
+
+          <div class="grid-two">
+            <section class="panel inner">
+              <div class="panel-head"><h2 id="ttlMonitoredDest">Destinos monitorados</h2></div>
+              <form id="addDestForm" class="inline-form inline-form-dest">
+                <input id="destLabel" placeholder="Nome (ex: Cloudflare)" required />
+                <input id="destTarget" placeholder="IP/host (ex: 1.1.1.1)" required />
+                <input id="destMaxLatency" type="number" min="1" placeholder="latência max (ms)" required />
+                <input id="destMaxLoss" type="number" min="1" max="100" placeholder="perda de pacote max (%)" required />
+                <button id="addDestBtn" type="submit">Adicionar</button>
+              </form>
+              <div id="destList"></div>
+            </section>
+
+            <section class="panel inner">
+              <div class="panel-head"><h2 id="ttlAlerts">Alertas</h2></div>
+              <form id="cfgForm" class="cfg-form">
+                <label><span id="lblProbeInterval">Intervalo de coleta (seg)</span>
+                  <input type="number" id="probeInterval" min="1" />
+                </label>
+                <label><span id="lblPingTimeout">Timeout ping (seg)</span>
+                  <input type="number" id="pingTimeout" min="1" max="5" />
+                </label>
+                <label><span id="lblFailDown">Falhas seguidas p/ DOWN</span>
+                  <input type="number" id="failDown" min="1" />
+                </label>
+                <label><span id="lblOkUp">Sucessos seguidos p/ UP</span>
+                  <input type="number" id="okUp" min="1" />
+                </label>
+                <label><span id="lblQualityDegradedCycles">Ciclos p/ alerta de degradação</span>
+                  <input type="number" id="qualityDegradedCycles" min="1" />
+                </label>
+                <label><span id="lblQualityRecoveredCycles">Ciclos p/ normalizar degradação</span>
+                  <input type="number" id="qualityRecoveredCycles" min="1" />
+                </label>
+                <label><span id="lblTimezone">Timezone</span>
+                  <select id="alertTimezone">
+                    <option value="America/Sao_Paulo">America/Sao_Paulo (BRT)</option>
+                    <option value="UTC">UTC</option>
+                    <option value="America/New_York">America/New_York (ET)</option>
+                    <option value="Europe/London">Europe/London (UK)</option>
+                    <option value="Europe/Berlin">Europe/Berlin (CET)</option>
+                    <option value="Asia/Tokyo">Asia/Tokyo (JST)</option>
+                    <option id="optTimezoneCustom" value="custom">Outro (IANA)</option>
+                  </select>
+                </label>
+                <label id="timezoneCustomWrap" class="hidden"><span id="lblTimezoneCustom">Timezone custom (IANA)</span>
+                  <input id="alertTimezoneCustom" placeholder="Ex: America/Fortaleza" />
+                </label>
+
+                <div id="subheadTelegram" class="subhead">Telegram</div>
+                <label class="check"><input type="checkbox" id="telegramEnabled" /> <span id="lblEnableTelegram">Ativar Telegram</span></label>
+                <label><span id="lblBotToken">Bot Token</span>
+                  <input id="telegramToken" placeholder="123:abc" />
+                </label>
+                <label><span id="lblChatId">Chat ID</span>
+                  <input id="telegramChatId" placeholder="-100..." />
+                </label>
+
+                <div id="subheadWhatsapp" class="subhead">WhatsApp (CallMeBot)</div>
+                <label class="check"><input type="checkbox" id="whatsappEnabled" /> <span id="lblEnableWhatsapp">Ativar WhatsApp</span></label>
+                <label><span id="lblPhone">Telefone (com DDI)</span>
+                  <input id="whatsappPhone" placeholder="5511999999999" />
+                </label>
+                <label><span id="lblApiKey">API Key</span>
+                  <input id="whatsappApiKey" placeholder="apikey" />
+                </label>
+
+                <div id="subheadLowWrite" class="subhead">Proteção de escrita</div>
+                <div class="low-write-panel">
+                  <button type="button" id="lowWriteToggleBtn" class="dest-enabled-btn disabled">Desabilitado</button>
+                  <small id="lowWriteDesc" class="muted-hint">Recomendado para dispositivos como Raspberry para reduzir escrita no SD.</small>
+                </div>
+
+                <div class="buttons">
+                  <button type="button" id="testNotifyBtn">Testar alerta</button>
+                </div>
+              </form>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2 id="ttlRecentOutages">Quedas recentes</h2></div>
+        <table>
+          <thead>
+            <tr><th id="thOutageStart">Início</th><th id="thOutageEnd">Fim</th><th id="thOutageDuration">Duração</th></tr>
+          </thead>
+          <tbody id="outageTable"></tbody>
+        </table>
+      </section>
+    </div>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>

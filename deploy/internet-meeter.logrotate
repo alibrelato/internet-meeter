@@ -1,0 +1,10 @@
+/var/log/internet_meeter/meeter.log {
+    daily
+    maxsize 10M
+    rotate 10
+    missingok
+    notifempty
+    nocompress
+    copytruncate
+    create 0644 pi pi
+}
