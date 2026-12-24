@@ -509,6 +509,13 @@ tail -n 100 /var/log/internet_meeter/meeter.log
 - **Never commit real tokens/keys** (Telegram/WhatsApp).
 - Do not commit personal database files.
 - `.gitignore` already excludes `data/` and `.db` files.
+- See also: [`SECURITY.md`](SECURITY.md)
+
+### Useful public-repo files
+
+- Environment template: [`.env.example`](.env.example)
+- Contribution guide: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- Security policy: [`SECURITY.md`](SECURITY.md)
 
 ---
 

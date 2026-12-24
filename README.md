@@ -509,6 +509,13 @@ tail -n 100 /var/log/internet_meeter/meeter.log
 - **Não publique tokens/chaves reais** (Telegram, WhatsApp).
 - Não faça commit de banco de dados pessoal.
 - O projeto já ignora `data/` e arquivos `.db` no `.gitignore`.
+- Leia também: [`SECURITY.md`](SECURITY.md)
+
+### Arquivos úteis para público
+
+- Exemplo de variáveis: [`.env.example`](.env.example)
+- Guia de contribuição: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- Política de segurança: [`SECURITY.md`](SECURITY.md)
 
 ---
 
