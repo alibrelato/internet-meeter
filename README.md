@@ -381,6 +381,50 @@ Se retornar `Message queued`, está certo.
 
 ---
 
+## Alerta por canal + notificação ao ligar
+
+Na área de configuração:
+
+- Telegram:
+  - `Ativar Telegram`
+  - `Notificar quando equipamento ligar`
+  - botão `Testar alerta` abaixo do Chat ID (testa só Telegram)
+- WhatsApp:
+  - `Ativar WhatsApp`
+  - `Notificar quando equipamento ligar`
+  - botão `Testar alerta` abaixo da API Key (testa só WhatsApp)
+
+### Regra da notificação ao ligar
+
+Para evitar alerta repetido em todo restart de serviço:
+
+- envia alerta só quando detecta **novo boot real do sistema**
+- restart do `internet-meeter.service` no mesmo boot **não envia**
+- na primeira execução após atualização de feature, sistema só grava marcador e não envia alerta histórico
+
+### Formato da mensagem ao ligar (PT)
+
+```text
+Equipamento ligado
+- nome do equipamento: <hostname>
+- ligado em: <dd/mm/aaaa hh:mm:ss>
+- rede (interface/ip): <interface> <ip>
+- status do tailscale: <online|offline|not_installed> (<ip, se houver>)
+```
+
+> Observação: se o relógio ainda estiver sincronizando após ligar, o envio pode levar até ~3 minutos para garantir horário correto.
+
+---
+
+## Quedas recentes (duração humana)
+
+A coluna de duração mostra formato legível para pessoa comum, por exemplo:
+
+- `34m 40s`
+- `1h 02m 09s`
+
+---
+
 ## Modo low write (importante)
 
 Quando habilitado, o sistema reduz agressividade de escrita para proteger SD:

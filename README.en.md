@@ -381,6 +381,50 @@ If response contains `Message queued`, setup is correct.
 
 ---
 
+## Per-channel alerts + startup notification
+
+In settings:
+
+- Telegram:
+  - `Enable Telegram`
+  - `Notify when device starts`
+  - `Test alert` button below Chat ID (tests only Telegram)
+- WhatsApp:
+  - `Enable WhatsApp`
+  - `Notify when device starts`
+  - `Test alert` button below API Key (tests only WhatsApp)
+
+### Startup-notification rule
+
+To avoid repeated alerts on every service restart:
+
+- alert is sent only on **new real OS boot event**
+- restarting `internet-meeter.service` on same boot **does not send**
+- on first run after feature migration, app only primes marker and does not send historical startup alert
+
+### Startup message format (EN)
+
+```text
+Device startup
+- hostname: <hostname>
+- turned on at: <dd/mm/yyyy hh:mm:ss>
+- network interface/ip: <interface> <ip>
+- tailscale: <online|offline|not_installed> (<ip, if available>)
+```
+
+> Note: if system clock is still syncing right after boot, sending may wait up to ~3 minutes to keep timestamp accurate.
+
+---
+
+## Recent outages (human-readable duration)
+
+Duration column is shown in human format, for example:
+
+- `34m 40s`
+- `1h 02m 09s`
+
+---
+
 ## Low write mode (important)
 
 When enabled, system reduces disk-write pressure:

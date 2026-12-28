@@ -100,6 +100,7 @@ button:hover { filter: brightness(1.05); }
 .cfg-form .check { display: flex; flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
 .muted-hint { color: var(--muted); font-size: 12px; }
 .low-write-panel { grid-column: 1 / -1; display: grid; gap: 6px; }
+.service-test-wrap { grid-column: 1 / -1; display: flex; }
 .buttons { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 6px; }
 #destList { display: grid; gap: 8px; }
 .dest-item {

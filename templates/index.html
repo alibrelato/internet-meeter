@@ -126,21 +126,29 @@
 
                 <div id="subheadTelegram" class="subhead">Telegram</div>
                 <label class="check"><input type="checkbox" id="telegramEnabled" /> <span id="lblEnableTelegram">Ativar Telegram</span></label>
+                <label class="check"><input type="checkbox" id="telegramBootNotify" /> <span id="lblTelegramBootNotify">Notificar quando equipamento ligar</span></label>
                 <label><span id="lblBotToken">Bot Token</span>
                   <input id="telegramToken" placeholder="123:abc" />
                 </label>
                 <label><span id="lblChatId">Chat ID</span>
                   <input id="telegramChatId" placeholder="-100..." />
                 </label>
+                <div class="service-test-wrap">
+                  <button type="button" id="testTelegramBtn">Testar alerta</button>
+                </div>
 
                 <div id="subheadWhatsapp" class="subhead">WhatsApp (CallMeBot)</div>
                 <label class="check"><input type="checkbox" id="whatsappEnabled" /> <span id="lblEnableWhatsapp">Ativar WhatsApp</span></label>
+                <label class="check"><input type="checkbox" id="whatsappBootNotify" /> <span id="lblWhatsappBootNotify">Notificar quando equipamento ligar</span></label>
                 <label><span id="lblPhone">Telefone (com DDI)</span>
                   <input id="whatsappPhone" placeholder="5511999999999" />
                 </label>
                 <label><span id="lblApiKey">API Key</span>
                   <input id="whatsappApiKey" placeholder="apikey" />
                 </label>
+                <div class="service-test-wrap">
+                  <button type="button" id="testWhatsappBtn">Testar alerta</button>
+                </div>
 
                 <div id="subheadLowWrite" class="subhead">Proteção de escrita</div>
                 <div class="low-write-panel">
@@ -148,9 +156,7 @@
                   <small id="lowWriteDesc" class="muted-hint">Recomendado para dispositivos como Raspberry para reduzir escrita no SD.</small>
                 </div>
 
-                <div class="buttons">
-                  <button type="button" id="testNotifyBtn">Testar alerta</button>
-                </div>
+
               </form>
             </section>
           </div>

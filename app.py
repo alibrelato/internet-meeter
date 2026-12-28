@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import socket
 import sqlite3
 import statistics
 import subprocess
@@ -71,10 +72,14 @@ DEFAULT_CONFIG = {
     "quality_loss_window_minutes": 5,
     "alert_language": "pt",
     "timezone": "America/Sao_Paulo",
+    "boot_notify_last_boot_at": "",
+    "boot_notify_last_boot_id": "",
     "telegram_enabled": False,
+    "telegram_boot_notify": False,
     "telegram_bot_token": "",
     "telegram_chat_id": "",
     "whatsapp_enabled": False,
+    "whatsapp_boot_notify": False,
     "whatsapp_phone": "",
     "whatsapp_apikey": "",
 }
@@ -226,8 +231,12 @@ class Store:
             out["timezone"] = tz_name
         except ZoneInfoNotFoundError:
             out["timezone"] = "America/Sao_Paulo"
+        out["boot_notify_last_boot_at"] = str(out.get("boot_notify_last_boot_at", "") or "").strip()
+        out["boot_notify_last_boot_id"] = str(out.get("boot_notify_last_boot_id", "") or "").strip()
         out["telegram_enabled"] = bool(out["telegram_enabled"])
+        out["telegram_boot_notify"] = bool(out.get("telegram_boot_notify", False))
         out["whatsapp_enabled"] = bool(out["whatsapp_enabled"])
+        out["whatsapp_boot_notify"] = bool(out.get("whatsapp_boot_notify", False))
         return out
 
     def list_destinations(self, enabled_only: bool = False) -> list[dict[str, Any]]:
@@ -501,6 +510,17 @@ class Notifier:
         if wa:
             self._send_whatsapp(cfg, message)
 
+    def send_channel(self, channel: str, message: str):
+        cfg = self.store.get_config()
+        ch = str(channel or "").strip().lower()
+        if ch == "telegram":
+            self._send_telegram(cfg, message)
+            return
+        if ch == "whatsapp":
+            self._send_whatsapp(cfg, message)
+            return
+        self.send(message)
+
     def _send_telegram(self, cfg: dict[str, Any], message: str):
         token = cfg.get("telegram_bot_token", "").strip()
         chat_id = str(cfg.get("telegram_chat_id", "")).strip()
@@ -637,6 +657,130 @@ def build_quality_recovered_message(ts: str, lang: str, tz_name: str) -> str:
     if lang == "en":
         return f"{when} Internet quality normalized"
     return f"{when} Qualidade da internet normalizada"
+
+
+def _get_primary_iface_ip() -> tuple[str | None, str | None]:
+    try:
+        proc = subprocess.run(
+            ["ip", "route", "get", "1.1.1.1"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        if proc.returncode == 0:
+            out = proc.stdout.strip()
+            dev_match = re.search(r"\bdev\s+(\S+)", out)
+            src_match = re.search(r"\bsrc\s+(\S+)", out)
+            iface = dev_match.group(1) if dev_match else None
+            ip_addr = src_match.group(1) if src_match else None
+            if iface or ip_addr:
+                return iface, ip_addr
+    except Exception:
+        pass
+
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("1.1.1.1", 80))
+        ip_addr = s.getsockname()[0]
+        s.close()
+        return None, ip_addr
+    except Exception:
+        return None, None
+
+
+def _get_system_boot_iso() -> str | None:
+    # Prefer uptime-based calculation because NTP corrections after boot can make
+    # /proc/stat btime look stale relative to current wall-clock time.
+    try:
+        with open("/proc/uptime", "r", encoding="utf-8") as f:
+            up_sec = float((f.read().strip().split() or ["0"])[0])
+        boot_dt = datetime.now(timezone.utc) - timedelta(seconds=up_sec)
+        return boot_dt.isoformat()
+    except Exception:
+        pass
+
+    try:
+        with open("/proc/stat", "r", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("btime "):
+                    ts = int(line.split()[1])
+                    return datetime.fromtimestamp(ts, timezone.utc).isoformat()
+    except Exception:
+        return None
+    return None
+
+
+def _get_tailscale_status() -> tuple[str, str | None]:
+    try:
+        proc = subprocess.run(["tailscale", "status", "--json"], capture_output=True, text=True, timeout=5)
+        if proc.returncode != 0:
+            return "error", None
+        data = json.loads(proc.stdout or "{}")
+        self_node = data.get("Self") or {}
+        online = bool(self_node.get("Online"))
+        ips = self_node.get("TailscaleIPs") or []
+        ip_addr = ips[0] if ips else None
+        return ("online" if online else "offline"), ip_addr
+    except FileNotFoundError:
+        return "not_installed", None
+    except Exception:
+        return "error", None
+
+
+def _get_boot_id() -> str | None:
+    try:
+        with open("/proc/sys/kernel/random/boot_id", "r", encoding="utf-8") as f:
+            return f.read().strip() or None
+    except Exception:
+        return None
+
+
+def _wait_for_ntp_sync(max_wait_sec: int = 180, step_sec: int = 5) -> bool:
+    end_at = time.time() + max_wait_sec
+    while time.time() < end_at:
+        try:
+            proc = subprocess.run(
+                ["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+            if proc.returncode == 0 and proc.stdout.strip().lower() == "yes":
+                return True
+        except FileNotFoundError:
+            return False
+        except Exception:
+            pass
+        time.sleep(step_sec)
+    return False
+
+
+def build_boot_message(now_ts: str, lang: str, tz_name: str) -> str:
+    hostname = socket.gethostname()
+    boot_iso = _get_system_boot_iso()
+    boot_when = fmt_alert_ts(boot_iso, tz_name) if boot_iso else "--"
+    iface, ip_addr = _get_primary_iface_ip()
+    net_text = f"{iface or '--'} {ip_addr or '--'}".strip()
+    ts_status, ts_ip = _get_tailscale_status()
+
+    if lang == "en":
+        lines = [
+            "Device startup",
+            f"- hostname: {hostname}",
+            f"- turned on at: {boot_when}",
+            f"- network interface/ip: {net_text}",
+            f"- tailscale: {ts_status}" + (f" ({ts_ip})" if ts_ip else ""),
+        ]
+        return "\n".join(lines)
+
+    lines = [
+        "Equipamento ligado",
+        f"- nome do equipamento: {hostname}",
+        f"- ligado em: {boot_when}",
+        f"- rede (interface/ip): {net_text}",
+        f"- status do tailscale: {ts_status}" + (f" ({ts_ip})" if ts_ip else ""),
+    ]
+    return "\n".join(lines)
 
 
 class ProbeWorker:
@@ -808,6 +952,50 @@ worker.start()
 LOGGER.info("internet-meeter started db=%s log=%s", DB_PATH, LOG_PATH)
 
 
+def send_startup_notifications_once():
+    try:
+        cfg = store.get_config()
+        boot_id = _get_boot_id()
+        boot_at = _get_system_boot_iso()
+        if not boot_id or not boot_at:
+            LOGGER.info("startup notification skipped reason=boot_info_unavailable")
+            return
+
+        last_boot_id = str(cfg.get("boot_notify_last_boot_id", "") or "").strip()
+
+        # First run after feature deploy/migration: prime marker only, no historical alert.
+        if not last_boot_id:
+            store.update_config({"boot_notify_last_boot_id": boot_id, "boot_notify_last_boot_at": boot_at})
+            LOGGER.info("startup notification marker primed boot_id=%s boot_at=%s", boot_id, boot_at)
+            return
+
+        # Same OS boot event: app/service restart only, skip alert.
+        if last_boot_id == boot_id:
+            LOGGER.info("startup notification skipped reason=same_boot_event boot_id=%s", boot_id)
+            return
+
+        # New OS boot detected. Wait for NTP sync to avoid wrong local time in message.
+        ntp_synced = _wait_for_ntp_sync(max_wait_sec=180, step_sec=5)
+        if ntp_synced:
+            boot_at = _get_system_boot_iso() or boot_at
+
+        store.update_config({"boot_notify_last_boot_id": boot_id, "boot_notify_last_boot_at": boot_at})
+
+        lang = str(cfg.get("alert_language", "pt")).strip().lower()
+        tz_name = str(cfg.get("timezone", "America/Sao_Paulo"))
+        msg = build_boot_message(utc_now_iso(), lang, tz_name)
+
+        if bool(cfg.get("telegram_enabled")) and bool(cfg.get("telegram_boot_notify")):
+            notifier.send_channel("telegram", msg)
+        if bool(cfg.get("whatsapp_enabled")) and bool(cfg.get("whatsapp_boot_notify")):
+            notifier.send_channel("whatsapp", msg)
+    except Exception as exc:
+        LOGGER.warning("startup notification failed err=%s", exc)
+
+
+threading.Thread(target=send_startup_notifications_once, daemon=True).start()
+
+
 @app.route("/")
 def index():
     return render_template("index.html")
@@ -894,7 +1082,11 @@ def api_outages():
 def api_test_notification():
     payload = request.get_json(force=True, silent=True) or {}
     msg = payload.get("message") or f"Teste internet-meeter {utc_now_iso()}"
-    notifier.send(msg)
+    channel = str(payload.get("channel") or "").strip().lower()
+    if channel in ("telegram", "whatsapp"):
+        notifier.send_channel(channel, msg)
+    else:
+        notifier.send(msg)
     return jsonify({"ok": True})
 
 

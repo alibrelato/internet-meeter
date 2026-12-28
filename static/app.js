@@ -42,15 +42,18 @@ const I18N = {
     lblTimezoneCustom: 'Timezone custom (IANA)',
     subheadTelegram: 'Telegram',
     lblEnableTelegram: 'Ativar Telegram',
+    lblTelegramBootNotify: 'Notificar quando equipamento ligar',
     lblBotToken: 'Bot Token',
     lblChatId: 'Chat ID',
     subheadWhatsapp: 'WhatsApp (CallMeBot)',
     subheadLowWrite: 'Proteção de escrita',
     lblEnableWhatsapp: 'Ativar WhatsApp',
+    lblWhatsappBootNotify: 'Notificar quando equipamento ligar',
     lblPhone: 'Telefone (com DDI)',
     lblApiKey: 'API Key',
     saveCfgBtn: 'Salvar',
-    testNotifyBtn: 'Testar alerta',
+    testTelegramBtn: 'Testar alerta',
+    testWhatsappBtn: 'Testar alerta',
     ttlRecentOutages: 'Quedas recentes',
     thOutageStart: 'Início',
     thOutageEnd: 'Fim',
@@ -115,15 +118,18 @@ const I18N = {
     lblTimezoneCustom: 'Custom timezone (IANA)',
     subheadTelegram: 'Telegram',
     lblEnableTelegram: 'Enable Telegram',
+    lblTelegramBootNotify: 'Notify when device starts',
     lblBotToken: 'Bot Token',
     lblChatId: 'Chat ID',
     subheadWhatsapp: 'WhatsApp (CallMeBot)',
     subheadLowWrite: 'Write protection',
     lblEnableWhatsapp: 'Enable WhatsApp',
+    lblWhatsappBootNotify: 'Notify when device starts',
     lblPhone: 'Phone (with country code)',
     lblApiKey: 'API Key',
     saveCfgBtn: 'Save',
-    testNotifyBtn: 'Test alert',
+    testTelegramBtn: 'Test alert',
+    testWhatsappBtn: 'Test alert',
     ttlRecentOutages: 'Recent outages',
     thOutageStart: 'Start',
     thOutageEnd: 'End',
@@ -201,14 +207,17 @@ function applyI18nToUi() {
     subheadTelegram: 'subheadTelegram',
     subheadLowWrite: 'subheadLowWrite',
     lblEnableTelegram: 'lblEnableTelegram',
+    lblTelegramBootNotify: 'lblTelegramBootNotify',
     lblBotToken: 'lblBotToken',
     lblChatId: 'lblChatId',
     subheadWhatsapp: 'subheadWhatsapp',
     lblEnableWhatsapp: 'lblEnableWhatsapp',
+    lblWhatsappBootNotify: 'lblWhatsappBootNotify',
     lblPhone: 'lblPhone',
     lblApiKey: 'lblApiKey',
     saveCfgBtn: 'saveCfgBtn',
-    testNotifyBtn: 'testNotifyBtn',
+    testTelegramBtn: 'testTelegramBtn',
+    testWhatsappBtn: 'testWhatsappBtn',
     ttlRecentOutages: 'ttlRecentOutages',
     thOutageStart: 'thOutageStart',
     thOutageEnd: 'thOutageEnd',
@@ -261,6 +270,20 @@ function fmtMs(v) {
 function fmtPct(v) {
   if (v === null || v === undefined) return '--';
   return `${Number(v).toFixed(2)}%`;
+}
+
+function fmtDurationExact(secondsRaw) {
+  if (secondsRaw === null || secondsRaw === undefined || Number.isNaN(Number(secondsRaw))) return '--';
+  const total = Math.max(0, Math.round(Number(secondsRaw)));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+
+  const parts = [];
+  if (h > 0) parts.push(`${h}h`);
+  if (m > 0 || h > 0) parts.push(`${m}m`);
+  parts.push(`${s}s`);
+  return parts.join(' ');
 }
 
 const KNOWN_TIMEZONES = [
@@ -336,18 +359,39 @@ function buildChartData(rows) {
     byDest.get(key).push({ x: r.ts, y: r.success ? r.rtt_ms : null });
   }
 
+  const probeSec = Number(document.getElementById('probeInterval')?.value || 5);
+  const gapThresholdMs = Math.max(15000, probeSec * 1000 * 3);
+
   const palette = ['#6ea8fe', '#2dd36f', '#ffca55', '#ff5d73', '#9d7bff', '#00d1d1'];
-  return [...byDest.entries()].map(([key, points], idx) => ({
-    label: key,
-    data: points,
-    borderColor: palette[idx % palette.length],
-    backgroundColor: `${palette[idx % palette.length]}66`,
-    borderWidth: 2,
-    spanGaps: false,
-    tension: 0.25,
-    pointRadius: 0,
-    pointHoverRadius: 3,
-  }));
+  return [...byDest.entries()].map(([key, rawPoints], idx) => {
+    const points = [...rawPoints].sort((a, b) => new Date(a.x) - new Date(b.x));
+    const pointsWithGaps = [];
+
+    for (let i = 0; i < points.length; i += 1) {
+      const curr = points[i];
+      if (i > 0) {
+        const prev = points[i - 1];
+        const prevMs = new Date(prev.x).getTime();
+        const currMs = new Date(curr.x).getTime();
+        if (Number.isFinite(prevMs) && Number.isFinite(currMs) && (currMs - prevMs) > gapThresholdMs) {
+          pointsWithGaps.push({ x: new Date(prevMs + Math.floor((currMs - prevMs) / 2)).toISOString(), y: null });
+        }
+      }
+      pointsWithGaps.push(curr);
+    }
+
+    return {
+      label: key,
+      data: pointsWithGaps,
+      borderColor: palette[idx % palette.length],
+      backgroundColor: `${palette[idx % palette.length]}66`,
+      borderWidth: 2,
+      spanGaps: false,
+      tension: 0.25,
+      pointRadius: 0,
+      pointHoverRadius: 3,
+    };
+  });
 }
 
 function renderChart(rows) {
@@ -385,7 +429,7 @@ function renderOutages(rows) {
   body.innerHTML = '';
   for (const row of rows) {
     const tr = document.createElement('tr');
-    const dur = row.duration_sec != null ? `${Math.round(row.duration_sec)}s` : '--';
+    const dur = fmtDurationExact(row.duration_sec);
     tr.innerHTML = `<td>${fmtTs(row.started_at)}</td><td>${fmtTs(row.ended_at)}</td><td>${dur}</td>`;
     body.appendChild(tr);
   }
@@ -501,10 +545,12 @@ async function loadConfig() {
   applyTimezoneUI(cfg.timezone || 'America/Sao_Paulo');
 
   document.getElementById('telegramEnabled').checked = cfg.telegram_enabled;
+  document.getElementById('telegramBootNotify').checked = !!cfg.telegram_boot_notify;
   document.getElementById('telegramToken').value = cfg.telegram_bot_token || '';
   document.getElementById('telegramChatId').value = cfg.telegram_chat_id || '';
 
   document.getElementById('whatsappEnabled').checked = cfg.whatsapp_enabled;
+  document.getElementById('whatsappBootNotify').checked = !!cfg.whatsapp_boot_notify;
   document.getElementById('whatsappPhone').value = cfg.whatsapp_phone || '';
   document.getElementById('whatsappApiKey').value = cfg.whatsapp_apikey || '';
 
@@ -601,9 +647,11 @@ async function saveAllSettingsAndDestinations() {
     alert_language: currentLang,
     timezone: getSelectedTimezone(),
     telegram_enabled: document.getElementById('telegramEnabled').checked,
+    telegram_boot_notify: document.getElementById('telegramBootNotify').checked,
     telegram_bot_token: document.getElementById('telegramToken').value.trim(),
     telegram_chat_id: document.getElementById('telegramChatId').value.trim(),
     whatsapp_enabled: document.getElementById('whatsappEnabled').checked,
+    whatsapp_boot_notify: document.getElementById('whatsappBootNotify').checked,
     whatsapp_phone: document.getElementById('whatsappPhone').value.trim(),
     whatsapp_apikey: document.getElementById('whatsappApiKey').value.trim(),
   };
@@ -664,8 +712,15 @@ function bindForms() {
     await saveAllSettingsAndDestinations();
   });
 
-  document.getElementById('testNotifyBtn').addEventListener('click', async () => {
-    await api('/api/test-notification', { method: 'POST', body: JSON.stringify({}) });
+  document.getElementById('testTelegramBtn').addEventListener('click', async () => {
+    await saveAllSettingsAndDestinations();
+    await api('/api/test-notification', { method: 'POST', body: JSON.stringify({ channel: 'telegram' }) });
+    alert(t('testSent'));
+  });
+
+  document.getElementById('testWhatsappBtn').addEventListener('click', async () => {
+    await saveAllSettingsAndDestinations();
+    await api('/api/test-notification', { method: 'POST', body: JSON.stringify({ channel: 'whatsapp' }) });
     alert(t('testSent'));
   });
 
